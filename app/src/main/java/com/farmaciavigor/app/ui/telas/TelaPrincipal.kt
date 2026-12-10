@@ -628,6 +628,7 @@ private fun SecaoBackup() {
     val escopo = rememberCoroutineScope()
     var ocupado by remember { mutableStateOf(false) }
     var confirmarRestauracao by remember { mutableStateOf<Uri?>(null) }
+    var restaurado by remember { mutableStateOf<Backup.ResumoRestauracao?>(null) }
 
     val exportar = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -640,7 +641,12 @@ private fun SecaoBackup() {
                 Toast.makeText(
                     contexto,
                     resultado.fold(
-                        { "Backup salvo com sucesso!" },
+                        { resumo ->
+                            val fotos = if (resumo.fotos == 1) "1 foto" else "${resumo.fotos} fotos"
+                            val aviso = if (resumo.fotosAusentes.isEmpty()) "" else
+                                " Atenção: ${resumo.fotosAusentes.size} foto(s) cadastrada(s) não estavam no tablet."
+                            "Backup salvo com sucesso ($fotos).$aviso"
+                        },
                         { "Falha ao salvar o backup: ${it.message}" },
                     ),
                     Toast.LENGTH_LONG,
@@ -710,10 +716,7 @@ private fun SecaoBackup() {
                         escopo.launch {
                             val resultado = Backup.importar(contexto, origem)
                             resultado.fold(
-                                onSuccess = {
-                                    Toast.makeText(contexto, "Backup restaurado! Reiniciando…", Toast.LENGTH_LONG).show()
-                                    Backup.reiniciarApp(contexto)
-                                },
+                                onSuccess = { restaurado = it },
                                 onFailure = {
                                     ocupado = false
                                     Toast.makeText(
@@ -728,6 +731,37 @@ private fun SecaoBackup() {
                     Modifier.weight(1f),
                 )
             }
+        }
+    }
+
+    // Depois de restaurar, o app precisa reiniciar; antes mostra o que voltou.
+    restaurado?.let { resumo ->
+        DialogoGrande("Backup restaurado", aoFechar = { Backup.reiniciarApp(contexto) }) {
+            Text(
+                when (resumo.fotos) {
+                    0 -> "Os dados foram restaurados. O backup não tinha fotos."
+                    1 -> "Os dados e 1 foto foram restaurados."
+                    else -> "Os dados e ${resumo.fotos} fotos foram restaurados."
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (resumo.fotosAusentes.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "${resumo.fotosAusentes.size} foto(s) de injeção não estavam no arquivo de backup. " +
+                        "Essas injeções vão aparecer sem foto; é só cadastrar a foto de novo.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "O app será reiniciado para usar os dados restaurados.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(24.dp))
+            BotaoGrande("Reiniciar o app", { Backup.reiniciarApp(contexto) }, Modifier.fillMaxWidth())
         }
     }
 }
