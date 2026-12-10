@@ -99,23 +99,31 @@ class Repositorio(private val banco: BancoDeDados) {
         }
     }
 
+    /*
+     * Exclusões são "suaves": nada sai do banco de verdade. O registro ganha
+     * `excluidoEm` (data/hora) e as consultas passam a ignorá-lo, mas ele
+     * continua lá — e nada além dele é apagado junto.
+     */
+
     /** O que aconteceu com o tratamento depois de excluir uma aplicação. */
     enum class ResultadoExclusao { MANTIDO, REABERTO, AGUARDANDO_PRIMEIRA }
 
     /**
-     * Exclui uma aplicação registrada por engano e recalcula o tratamento:
-     * se ele tinha sido concluído (encerrado sozinho ao atingir o total de doses)
-     * e agora ficou abaixo do total, volta a ficar em andamento — a menos que o
-     * cliente já tenha aberto outro tratamento ativo da mesma injeção, porque só
-     * pode existir um ativo por par cliente+injeção. O tratamento nunca é apagado:
-     * sem aplicações ele continua aberto, "aguardando a 1ª aplicação".
+     * Exclui (desativa) uma aplicação registrada por engano e recalcula o
+     * tratamento: se ele tinha sido concluído (encerrado sozinho ao atingir o
+     * total de doses) e agora ficou abaixo do total, volta a ficar em andamento —
+     * a menos que o cliente já tenha aberto outro tratamento ativo da mesma
+     * injeção, porque só pode existir um ativo por par cliente+injeção. Sem
+     * aplicações, o tratamento continua aberto, "aguardando a 1ª aplicação".
      */
     suspend fun excluirAplicacao(aplicacaoId: Long): ResultadoExclusao = banco.withTransaction {
         val aplicacao = banco.aplicacaoDao().porId(aplicacaoId)
-            ?: return@withTransaction ResultadoExclusao.MANTIDO
+        if (aplicacao == null || aplicacao.excluidoEm != null) {
+            return@withTransaction ResultadoExclusao.MANTIDO
+        }
         val tratamento = banco.tratamentoDao().porId(aplicacao.tratamentoId)
         val antes = banco.aplicacaoDao().contarDoTratamento(aplicacao.tratamentoId)
-        banco.aplicacaoDao().excluir(aplicacaoId)
+        banco.aplicacaoDao().excluir(aplicacaoId, System.currentTimeMillis())
         if (tratamento == null) return@withTransaction ResultadoExclusao.MANTIDO
         val depois = antes - 1
         var aberto = !tratamento.encerrado
@@ -133,30 +141,28 @@ class Repositorio(private val banco: BancoDeDados) {
         }
     }
 
-    /** Exclui o cliente junto com todos os tratamentos e aplicações dele. */
-    suspend fun excluirCliente(clienteId: Long) = banco.withTransaction {
-        banco.aplicacaoDao().excluirDoCliente(clienteId)
-        banco.tratamentoDao().excluirDoCliente(clienteId)
-        banco.clienteDao().excluir(clienteId)
-    }
-
     /**
-     * Exclui a injeção junto com os tratamentos e aplicações feitos com ela.
-     * Retorna o nome do arquivo da foto, para quem chamou apagá-lo do disco.
+     * Exclui (desativa) o cliente: some da lista de clientes e os tratamentos
+     * dele saem da lista "em tratamento". Tratamentos e aplicações ficam no banco.
      */
-    suspend fun excluirInjecao(injecaoId: Long): String? = banco.withTransaction {
-        val foto = banco.injecaoDao().porId(injecaoId)?.fotoArquivo
-        banco.aplicacaoDao().excluirDaInjecao(injecaoId)
-        banco.tratamentoDao().excluirDaInjecao(injecaoId)
-        banco.injecaoDao().excluir(injecaoId)
-        foto
+    suspend fun excluirCliente(clienteId: Long) {
+        banco.clienteDao().excluir(clienteId, System.currentTimeMillis())
     }
 
     /**
-     * Exclui o funcionário. As aplicações que ele registrou continuam no
-     * histórico dos clientes, marcadas como "funcionário excluído".
+     * Exclui (desativa) a injeção: some da lista de injeções e não pode mais ser
+     * escolhida numa nova aplicação. Tratamentos já abertos, o histórico dos
+     * clientes e a foto continuam.
+     */
+    suspend fun excluirInjecao(injecaoId: Long) {
+        banco.injecaoDao().excluir(injecaoId, System.currentTimeMillis())
+    }
+
+    /**
+     * Exclui (desativa) o funcionário: some da tela "Quem está atendendo?". As
+     * aplicações que ele registrou continuam no histórico, com o nome dele.
      */
     suspend fun excluirFuncionario(funcionarioId: Long) {
-        banco.funcionarioDao().excluir(funcionarioId)
+        banco.funcionarioDao().excluir(funcionarioId, System.currentTimeMillis())
     }
 }

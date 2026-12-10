@@ -53,7 +53,7 @@ fun TelaFormularioCliente(nav: Navegador, clienteId: Long?) {
     val escopo = rememberCoroutineScope()
 
     var original by remember { mutableStateOf<Cliente?>(null) }
-    var aplicacoesParaExcluir by remember { mutableStateOf<Int?>(null) }
+    var confirmarExclusao by remember { mutableStateOf(false) }
     var pronto by remember { mutableStateOf(clienteId == null) }
     val clientes by app.banco.clienteDao().todos().collectAsState(initial = emptyList())
     LaunchedEffect(clienteId) {
@@ -98,12 +98,7 @@ fun TelaFormularioCliente(nav: Navegador, clienteId: Long?) {
                         Spacer(Modifier.height(40.dp))
                         BotaoGrandePerigo(
                             "Excluir cliente",
-                            {
-                                escopo.launch {
-                                    val id = clienteId ?: return@launch
-                                    aplicacoesParaExcluir = app.banco.aplicacaoDao().contarDoCliente(id)
-                                }
-                            },
+                            { confirmarExclusao = true },
                             Modifier.fillMaxWidth(),
                             icone = Icons.Filled.Delete,
                         )
@@ -114,24 +109,19 @@ fun TelaFormularioCliente(nav: Navegador, clienteId: Long?) {
         }
     }
 
-    aplicacoesParaExcluir?.let { quantidade ->
+    if (confirmarExclusao) {
         val nome = original?.nomeCompleto ?: "este cliente"
         DialogoConfirmarExclusao(
             titulo = "Excluir cliente",
-            texto = if (quantidade == 0) {
-                "Excluir o cadastro de $nome? Os tratamentos abertos para ele também serão " +
-                    "apagados. Não dá para desfazer."
-            } else {
-                "Excluir o cadastro de $nome? Também serão apagados todos os tratamentos e " +
-                    "$quantidade aplicação(ões) registradas para ele. Não dá para desfazer."
-            },
+            texto = "Excluir $nome? Ele sai da lista de clientes e os tratamentos dele saem da " +
+                "lista de clientes em tratamento. O histórico de aplicações continua guardado.",
             textoConfirmar = "Excluir cliente",
-            aoFechar = { aplicacoesParaExcluir = null },
+            aoFechar = { confirmarExclusao = false },
             aoConfirmar = {
                 escopo.launch {
                     val id = clienteId ?: return@launch
                     app.repositorio.excluirCliente(id)
-                    aplicacoesParaExcluir = null
+                    confirmarExclusao = false
                     Toast.makeText(contexto, "Cliente excluído.", Toast.LENGTH_SHORT).show()
                     nav.descartar {
                         it == Tela.DetalheCliente(id) || it == Tela.FormularioCliente(id)

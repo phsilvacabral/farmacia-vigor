@@ -69,8 +69,7 @@ fun TelaFuncionarios(nav: Navegador) {
     val funcionarios by app.banco.funcionarioDao().todos().collectAsState(initial = emptyList())
     var mostrarCadastro by remember { mutableStateOf(false) }
     var editando by remember { mutableStateOf<Funcionario?>(null) }
-    /** Funcionário a excluir e quantas aplicações ele registrou (para o aviso). */
-    var excluindo by remember { mutableStateOf<Pair<Funcionario, Int>?>(null) }
+    var excluindo by remember { mutableStateOf<Funcionario?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -145,24 +144,17 @@ fun TelaFuncionarios(nav: Navegador) {
                 }
             },
             aoExcluir = {
-                escopo.launch {
-                    excluindo = original to app.banco.aplicacaoDao().contarDoFuncionario(original.id)
-                    editando = null
-                }
+                excluindo = original
+                editando = null
             },
         )
     }
 
-    excluindo?.let { (funcionario, aplicacoes) ->
+    excluindo?.let { funcionario ->
         DialogoConfirmarExclusao(
             titulo = "Excluir funcionário",
-            texto = if (aplicacoes == 0) {
-                "Excluir ${funcionario.nome}? Não dá para desfazer."
-            } else {
-                "Excluir ${funcionario.nome}? As $aplicacoes aplicação(ões) que ${funcionario.nome} " +
-                    "registrou continuam no histórico dos clientes, aparecendo como " +
-                    "\"funcionário excluído\". Não dá para desfazer."
-            },
+            texto = "Excluir ${funcionario.nome}? Sai da tela \"Quem está atendendo?\". As " +
+                "aplicações que registrou continuam no histórico dos clientes, com o nome.",
             textoConfirmar = "Excluir funcionário",
             aoFechar = { excluindo = null },
             aoConfirmar = {
