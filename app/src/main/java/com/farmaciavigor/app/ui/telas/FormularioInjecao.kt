@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.ZoomIn
@@ -54,6 +55,8 @@ import com.farmaciavigor.app.Navegador
 import com.farmaciavigor.app.dados.Injecao
 import com.farmaciavigor.app.ui.comum.BotaoGrande
 import com.farmaciavigor.app.ui.comum.BotaoGrandeContorno
+import com.farmaciavigor.app.ui.comum.BotaoGrandePerigo
+import com.farmaciavigor.app.ui.comum.DialogoConfirmarExclusao
 import com.farmaciavigor.app.ui.comum.BotaoIcone
 import com.farmaciavigor.app.ui.comum.Cabecalho
 import com.farmaciavigor.app.ui.comum.CampoGrande
@@ -62,7 +65,9 @@ import com.farmaciavigor.app.ui.comum.RotuloCampo
 import com.farmaciavigor.app.ui.comum.VisualizadorImagem
 import com.farmaciavigor.app.util.Formatos
 import com.farmaciavigor.app.util.Fotos
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun TelaFormularioInjecao(nav: Navegador, injecaoId: Long?) {
@@ -71,6 +76,7 @@ fun TelaFormularioInjecao(nav: Navegador, injecaoId: Long?) {
     val escopo = rememberCoroutineScope()
 
     var original by remember { mutableStateOf<Injecao?>(null) }
+    var usoParaExcluir by remember { mutableStateOf<UsoInjecao?>(null) }
     var pronto by remember { mutableStateOf(injecaoId == null) }
     LaunchedEffect(injecaoId) {
         if (injecaoId != null) {
@@ -109,12 +115,60 @@ fun TelaFormularioInjecao(nav: Navegador, injecaoId: Long?) {
                             nav.voltar()
                         }
                     }
+                    if (original != null) {
+                        Spacer(Modifier.height(40.dp))
+                        BotaoGrandePerigo(
+                            "Excluir injeção",
+                            {
+                                escopo.launch {
+                                    val id = injecaoId ?: return@launch
+                                    usoParaExcluir = UsoInjecao(
+                                        clientes = app.banco.injecaoDao().contarClientes(id),
+                                        aplicacoes = app.banco.aplicacaoDao().contarDaInjecao(id),
+                                    )
+                                }
+                            },
+                            Modifier.fillMaxWidth(),
+                            icone = Icons.Filled.Delete,
+                        )
+                    }
                     Spacer(Modifier.height(48.dp))
                 }
             }
         }
     }
+
+    usoParaExcluir?.let { uso ->
+        val nome = original?.nomeComercial ?: "esta injeção"
+        DialogoConfirmarExclusao(
+            titulo = "Excluir injeção",
+            texto = if (uso.clientes == 0) {
+                "Excluir $nome do cadastro? Nenhum cliente fez tratamento com ela. " +
+                    "Não dá para desfazer."
+            } else {
+                "Excluir $nome do cadastro? ${uso.clientes} cliente(s) já fizeram tratamento " +
+                    "com ela: esses tratamentos e ${uso.aplicacoes} aplicação(ões) também serão " +
+                    "apagados do histórico. Não dá para desfazer."
+            },
+            textoConfirmar = "Excluir injeção",
+            aoFechar = { usoParaExcluir = null },
+            aoConfirmar = {
+                escopo.launch {
+                    val id = injecaoId ?: return@launch
+                    app.repositorio.excluirInjecao(id)?.let { foto ->
+                        withContext(Dispatchers.IO) { Fotos.arquivo(contexto, foto).delete() }
+                    }
+                    usoParaExcluir = null
+                    Toast.makeText(contexto, "Injeção excluída.", Toast.LENGTH_SHORT).show()
+                    nav.voltar()
+                }
+            },
+        )
+    }
 }
+
+/** Quanto uma injeção já foi usada, para avisar antes de excluí-la. */
+private data class UsoInjecao(val clientes: Int, val aplicacoes: Int)
 
 /** Cadastro rápido usado dentro do fluxo de nova aplicação. */
 @Composable

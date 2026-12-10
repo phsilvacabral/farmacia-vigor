@@ -74,6 +74,17 @@ class Navegador {
         }
     }
 
+    /**
+     * Tira da pilha as telas que deixaram de fazer sentido (ex.: o detalhe e o
+     * formulário de um cliente que acabou de ser excluído), como num "voltar".
+     */
+    fun descartar(condicao: (Tela) -> Boolean) {
+        val restantes = pilha.filterNot(condicao).ifEmpty { listOf(Tela.Principal) }
+        avancando = false
+        pilha.clear()
+        pilha.addAll(restantes)
+    }
+
     fun definir(vararg telas: Tela) {
         avancando = true
         pilha.clear()

@@ -13,6 +13,12 @@ interface FuncionarioDao {
 
     @Insert
     suspend fun inserir(funcionario: Funcionario): Long
+
+    @Update
+    suspend fun atualizar(funcionario: Funcionario)
+
+    @Query("DELETE FROM funcionarios WHERE id = :id")
+    suspend fun excluir(id: Long)
 }
 
 @Dao
@@ -31,6 +37,9 @@ interface ClienteDao {
 
     @Update
     suspend fun atualizar(cliente: Cliente)
+
+    @Query("DELETE FROM clientes WHERE id = :id")
+    suspend fun excluir(id: Long)
 }
 
 @Dao
@@ -46,6 +55,13 @@ interface InjecaoDao {
 
     @Update
     suspend fun atualizar(injecao: Injecao)
+
+    @Query("DELETE FROM injecoes WHERE id = :id")
+    suspend fun excluir(id: Long)
+
+    /** Quantos clientes diferentes já tiveram tratamento com esta injeção. */
+    @Query("SELECT COUNT(DISTINCT clienteId) FROM tratamentos WHERE injecaoId = :injecaoId")
+    suspend fun contarClientes(injecaoId: Long): Int
 }
 
 @Dao
@@ -91,18 +107,25 @@ interface TratamentoDao {
 
     @Update
     suspend fun atualizar(tratamento: Tratamento)
+
+    @Query("DELETE FROM tratamentos WHERE clienteId = :clienteId")
+    suspend fun excluirDoCliente(clienteId: Long)
+
+    @Query("DELETE FROM tratamentos WHERE injecaoId = :injecaoId")
+    suspend fun excluirDaInjecao(injecaoId: Long)
 }
 
 @Dao
 interface AplicacaoDao {
     @Query(
         """
-        SELECT a.*, i.nomeComercial AS injecaoNome, f.nome AS funcionarioNome,
+        SELECT a.*, i.nomeComercial AS injecaoNome,
+            COALESCE(f.nome, 'funcionário excluído') AS funcionarioNome,
             t.pagamentoAntecipado AS pagamentoAntecipado
         FROM aplicacoes a
         JOIN tratamentos t ON t.id = a.tratamentoId
         JOIN injecoes i ON i.id = t.injecaoId
-        JOIN funcionarios f ON f.id = a.funcionarioId
+        LEFT JOIN funcionarios f ON f.id = a.funcionarioId
         WHERE t.clienteId = :clienteId
         ORDER BY a.dataHora DESC
         """
@@ -117,4 +140,25 @@ interface AplicacaoDao {
 
     @Insert
     suspend fun inserir(aplicacao: Aplicacao): Long
+
+    @Query("SELECT * FROM aplicacoes WHERE id = :id")
+    suspend fun porId(id: Long): Aplicacao?
+
+    @Query("DELETE FROM aplicacoes WHERE id = :id")
+    suspend fun excluir(id: Long)
+
+    @Query("DELETE FROM aplicacoes WHERE tratamentoId IN (SELECT id FROM tratamentos WHERE clienteId = :clienteId)")
+    suspend fun excluirDoCliente(clienteId: Long)
+
+    @Query("DELETE FROM aplicacoes WHERE tratamentoId IN (SELECT id FROM tratamentos WHERE injecaoId = :injecaoId)")
+    suspend fun excluirDaInjecao(injecaoId: Long)
+
+    @Query("SELECT COUNT(*) FROM aplicacoes WHERE tratamentoId IN (SELECT id FROM tratamentos WHERE clienteId = :clienteId)")
+    suspend fun contarDoCliente(clienteId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM aplicacoes WHERE tratamentoId IN (SELECT id FROM tratamentos WHERE injecaoId = :injecaoId)")
+    suspend fun contarDaInjecao(injecaoId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM aplicacoes WHERE funcionarioId = :funcionarioId")
+    suspend fun contarDoFuncionario(funcionarioId: Long): Int
 }

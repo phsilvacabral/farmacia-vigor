@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,9 +48,12 @@ import com.farmaciavigor.app.dados.Funcionario
 import com.farmaciavigor.app.ui.comum.Avatar
 import com.farmaciavigor.app.ui.comum.BotaoGrande
 import com.farmaciavigor.app.ui.comum.BotaoGrandeContorno
+import com.farmaciavigor.app.ui.comum.BotaoGrandePerigo
+import com.farmaciavigor.app.ui.comum.BotaoIcone
 import com.farmaciavigor.app.ui.comum.CampoGrande
 import com.farmaciavigor.app.ui.comum.CartaoBase
 import com.farmaciavigor.app.ui.comum.ControleZoom
+import com.farmaciavigor.app.ui.comum.DialogoConfirmarExclusao
 import com.farmaciavigor.app.ui.comum.DialogoGrande
 import com.farmaciavigor.app.ui.comum.LogotipoVigor
 import com.farmaciavigor.app.ui.comum.SeletorOpcoes
@@ -63,6 +68,9 @@ fun TelaFuncionarios(nav: Navegador) {
     val escopo = rememberCoroutineScope()
     val funcionarios by app.banco.funcionarioDao().todos().collectAsState(initial = emptyList())
     var mostrarCadastro by remember { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<Funcionario?>(null) }
+    /** Funcionário a excluir e quantas aplicações ele registrou (para o aviso). */
+    var excluindo by remember { mutableStateOf<Pair<Funcionario, Int>?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -97,7 +105,10 @@ fun TelaFuncionarios(nav: Navegador) {
             modifier = Modifier.fillMaxSize(),
         ) {
             items(funcionarios, key = { it.id }) { funcionario ->
-                CartaoFuncionario(funcionario) {
+                CartaoFuncionario(
+                    funcionario,
+                    aoEditar = { editando = funcionario },
+                ) {
                     Sessao.funcionario = funcionario
                     nav.definir(Tela.Principal)
                 }
@@ -109,7 +120,8 @@ fun TelaFuncionarios(nav: Navegador) {
     }
 
     if (mostrarCadastro) {
-        DialogoNovoFuncionario(
+        DialogoFuncionario(
+            original = null,
             aoFechar = { mostrarCadastro = false },
             aoSalvar = { funcionario ->
                 escopo.launch {
@@ -120,29 +132,80 @@ fun TelaFuncionarios(nav: Navegador) {
             },
         )
     }
+
+    editando?.let { original ->
+        DialogoFuncionario(
+            original = original,
+            aoFechar = { editando = null },
+            aoSalvar = { funcionario ->
+                escopo.launch {
+                    app.banco.funcionarioDao().atualizar(funcionario)
+                    editando = null
+                    Toast.makeText(contexto, "Funcionário salvo!", Toast.LENGTH_SHORT).show()
+                }
+            },
+            aoExcluir = {
+                escopo.launch {
+                    excluindo = original to app.banco.aplicacaoDao().contarDoFuncionario(original.id)
+                    editando = null
+                }
+            },
+        )
+    }
+
+    excluindo?.let { (funcionario, aplicacoes) ->
+        DialogoConfirmarExclusao(
+            titulo = "Excluir funcionário",
+            texto = if (aplicacoes == 0) {
+                "Excluir ${funcionario.nome}? Não dá para desfazer."
+            } else {
+                "Excluir ${funcionario.nome}? As $aplicacoes aplicação(ões) que ${funcionario.nome} " +
+                    "registrou continuam no histórico dos clientes, aparecendo como " +
+                    "\"funcionário excluído\". Não dá para desfazer."
+            },
+            textoConfirmar = "Excluir funcionário",
+            aoFechar = { excluindo = null },
+            aoConfirmar = {
+                escopo.launch {
+                    app.repositorio.excluirFuncionario(funcionario.id)
+                    if (Sessao.funcionario?.id == funcionario.id) Sessao.funcionario = null
+                    excluindo = null
+                    Toast.makeText(contexto, "Funcionário excluído.", Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
+    }
 }
 
 @Composable
-private fun CartaoFuncionario(funcionario: Funcionario, aoClicar: () -> Unit) {
+private fun CartaoFuncionario(funcionario: Funcionario, aoEditar: () -> Unit, aoClicar: () -> Unit) {
     CartaoBase(aoClicar = aoClicar) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Avatar(funcionario.nome, tamanho = 80)
-            Spacer(Modifier.height(14.dp))
-            Text(
-                funcionario.nome.trim().split(" ").first(),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                funcionario.sexo,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Avatar(funcionario.nome, tamanho = 80)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    funcionario.nome.trim().split(" ").first(),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    funcionario.sexo,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            BotaoIcone(
+                Icons.Filled.Edit,
+                "Editar ${funcionario.nome}",
+                aoEditar,
+                Modifier.align(Alignment.TopEnd),
             )
         }
     }
@@ -186,12 +249,17 @@ private fun CartaoNovoFuncionario(aoClicar: () -> Unit) {
 }
 
 @Composable
-private fun DialogoNovoFuncionario(aoFechar: () -> Unit, aoSalvar: (Funcionario) -> Unit) {
-    var nome by remember { mutableStateOf("") }
-    var sexo by remember { mutableStateOf<String?>(null) }
+private fun DialogoFuncionario(
+    original: Funcionario?,
+    aoFechar: () -> Unit,
+    aoSalvar: (Funcionario) -> Unit,
+    aoExcluir: (() -> Unit)? = null,
+) {
+    var nome by remember { mutableStateOf(original?.nome ?: "") }
+    var sexo by remember { mutableStateOf(original?.sexo) }
     var erros by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
-    DialogoGrande("Novo funcionário", aoFechar) {
+    DialogoGrande(if (original == null) "Novo funcionário" else "Editar funcionário", aoFechar) {
         Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
             CampoGrande(
                 nome,
@@ -219,10 +287,20 @@ private fun DialogoNovoFuncionario(aoFechar: () -> Unit, aoSalvar: (Funcionario)
                         }
                         erros = novosErros
                         if (novosErros.isEmpty()) {
-                            aoSalvar(Funcionario(nome = nome.trim(), sexo = sexo!!))
+                            aoSalvar(
+                                Funcionario(id = original?.id ?: 0L, nome = nome.trim(), sexo = sexo!!)
+                            )
                         }
                     },
                     Modifier.weight(1f),
+                )
+            }
+            if (aoExcluir != null) {
+                BotaoGrandePerigo(
+                    "Excluir funcionário",
+                    aoExcluir,
+                    Modifier.fillMaxWidth(),
+                    icone = Icons.Filled.Delete,
                 )
             }
         }

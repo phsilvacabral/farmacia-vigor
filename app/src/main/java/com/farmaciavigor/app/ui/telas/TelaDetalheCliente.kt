@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Phone
@@ -48,6 +49,7 @@ import com.farmaciavigor.app.Navegador
 import com.farmaciavigor.app.Sessao
 import com.farmaciavigor.app.Tela
 import com.farmaciavigor.app.dados.AplicacaoHistorico
+import com.farmaciavigor.app.dados.Repositorio
 import com.farmaciavigor.app.dados.TratamentoResumo
 import com.farmaciavigor.app.ui.comum.Avatar
 import com.farmaciavigor.app.ui.comum.BotaoGrande
@@ -55,6 +57,7 @@ import com.farmaciavigor.app.ui.comum.BotaoGrandeContorno
 import com.farmaciavigor.app.ui.comum.BotaoIcone
 import com.farmaciavigor.app.ui.comum.Cabecalho
 import com.farmaciavigor.app.ui.comum.CartaoBase
+import com.farmaciavigor.app.ui.comum.DialogoConfirmarExclusao
 import com.farmaciavigor.app.ui.comum.DialogoGrande
 import com.farmaciavigor.app.ui.comum.ehTablet
 import com.farmaciavigor.app.ui.comum.Etiqueta
@@ -80,6 +83,7 @@ fun TelaDetalheCliente(nav: Navegador, clienteId: Long) {
     var encerrar by remember { mutableStateOf<TratamentoResumo?>(null) }
     var mostrarEncerrados by remember { mutableStateOf(false) }
     var mostrarHistorico by remember { mutableStateOf(false) }
+    var excluirAplicacao by remember { mutableStateOf<AplicacaoHistorico?>(null) }
 
     // Só os tratamentos em andamento aparecem direto; encerrados e concluídos
     // (ambos têm encerrado = true) ficam recolhidos numa seção expansível.
@@ -243,9 +247,13 @@ fun TelaDetalheCliente(nav: Navegador, clienteId: Long) {
                 }
                 if (mostrarHistorico) {
                     items(historico, key = { "aplicacao-${it.aplicacao.id}" }) { registro ->
-                        LinhaHistorico(registro) {
-                            escopo.launch { app.banco.aplicacaoDao().marcarPago(registro.aplicacao.id, true) }
-                        }
+                        LinhaHistorico(
+                            registro,
+                            aoMarcarPaga = {
+                                escopo.launch { app.banco.aplicacaoDao().marcarPago(registro.aplicacao.id, true) }
+                            },
+                            aoExcluir = { excluirAplicacao = registro },
+                        )
                     }
                 }
             }
@@ -296,6 +304,35 @@ fun TelaDetalheCliente(nav: Navegador, clienteId: Long) {
                 secundario = { m -> BotaoGrandeContorno("Cancelar", { encerrar = null }, m) },
             )
         }
+    }
+
+    excluirAplicacao?.let { registro ->
+        DialogoConfirmarExclusao(
+            titulo = "Excluir aplicação",
+            texto = "Excluir a aplicação de ${registro.injecaoNome} de " +
+                "${Formatos.dataHora(registro.aplicacao.dataHora)}, registrada por " +
+                "${registro.funcionarioNome}? Use só se ela foi registrada por engano: a contagem " +
+                "de doses do tratamento volta uma aplicação.",
+            textoConfirmar = "Excluir aplicação",
+            aoFechar = { excluirAplicacao = null },
+            aoConfirmar = {
+                escopo.launch {
+                    val resultado = app.repositorio.excluirAplicacao(registro.aplicacao.id)
+                    excluirAplicacao = null
+                    Toast.makeText(
+                        contexto,
+                        when (resultado) {
+                            Repositorio.ResultadoExclusao.REABERTO ->
+                                "Aplicação excluída — o tratamento voltou para em andamento."
+                            Repositorio.ResultadoExclusao.AGUARDANDO_PRIMEIRA ->
+                                "Aplicação excluída — o tratamento fica aguardando a 1ª aplicação."
+                            Repositorio.ResultadoExclusao.MANTIDO -> "Aplicação excluída."
+                        },
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+        )
     }
 }
 
@@ -423,7 +460,11 @@ private fun DialogoRegistrarAplicacao(
 }
 
 @Composable
-private fun LinhaHistorico(registro: AplicacaoHistorico, aoMarcarPaga: () -> Unit) {
+private fun LinhaHistorico(
+    registro: AplicacaoHistorico,
+    aoMarcarPaga: () -> Unit,
+    aoExcluir: () -> Unit,
+) {
     CartaoBase {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -445,6 +486,14 @@ private fun LinhaHistorico(registro: AplicacaoHistorico, aoMarcarPaga: () -> Uni
                     BotaoGrandeContorno("Marcar como paga", aoMarcarPaga)
                 }
             }
+            Spacer(Modifier.width(12.dp))
+            BotaoIcone(
+                Icons.Filled.Delete,
+                "Excluir aplicação",
+                aoExcluir,
+                cor = MaterialTheme.colorScheme.errorContainer,
+                corConteudo = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }

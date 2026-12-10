@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,9 +31,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.farmaciavigor.app.FarmaciaApp
 import com.farmaciavigor.app.Navegador
+import com.farmaciavigor.app.Tela
 import com.farmaciavigor.app.dados.Cliente
 import com.farmaciavigor.app.ui.comum.BotaoGrande
 import com.farmaciavigor.app.ui.comum.BotaoGrandeContorno
+import com.farmaciavigor.app.ui.comum.BotaoGrandePerigo
+import com.farmaciavigor.app.ui.comum.DialogoConfirmarExclusao
 import com.farmaciavigor.app.ui.comum.Cabecalho
 import com.farmaciavigor.app.ui.comum.CampoData
 import com.farmaciavigor.app.ui.comum.CampoGrande
@@ -48,6 +53,7 @@ fun TelaFormularioCliente(nav: Navegador, clienteId: Long?) {
     val escopo = rememberCoroutineScope()
 
     var original by remember { mutableStateOf<Cliente?>(null) }
+    var aplicacoesParaExcluir by remember { mutableStateOf<Int?>(null) }
     var pronto by remember { mutableStateOf(clienteId == null) }
     val clientes by app.banco.clienteDao().todos().collectAsState(initial = emptyList())
     LaunchedEffect(clienteId) {
@@ -88,10 +94,51 @@ fun TelaFormularioCliente(nav: Navegador, clienteId: Long?) {
                             nav.voltar()
                         }
                     }
+                    if (original != null) {
+                        Spacer(Modifier.height(40.dp))
+                        BotaoGrandePerigo(
+                            "Excluir cliente",
+                            {
+                                escopo.launch {
+                                    val id = clienteId ?: return@launch
+                                    aplicacoesParaExcluir = app.banco.aplicacaoDao().contarDoCliente(id)
+                                }
+                            },
+                            Modifier.fillMaxWidth(),
+                            icone = Icons.Filled.Delete,
+                        )
+                    }
                     Spacer(Modifier.height(48.dp))
                 }
             }
         }
+    }
+
+    aplicacoesParaExcluir?.let { quantidade ->
+        val nome = original?.nomeCompleto ?: "este cliente"
+        DialogoConfirmarExclusao(
+            titulo = "Excluir cliente",
+            texto = if (quantidade == 0) {
+                "Excluir o cadastro de $nome? Os tratamentos abertos para ele também serão " +
+                    "apagados. Não dá para desfazer."
+            } else {
+                "Excluir o cadastro de $nome? Também serão apagados todos os tratamentos e " +
+                    "$quantidade aplicação(ões) registradas para ele. Não dá para desfazer."
+            },
+            textoConfirmar = "Excluir cliente",
+            aoFechar = { aplicacoesParaExcluir = null },
+            aoConfirmar = {
+                escopo.launch {
+                    val id = clienteId ?: return@launch
+                    app.repositorio.excluirCliente(id)
+                    aplicacoesParaExcluir = null
+                    Toast.makeText(contexto, "Cliente excluído.", Toast.LENGTH_SHORT).show()
+                    nav.descartar {
+                        it == Tela.DetalheCliente(id) || it == Tela.FormularioCliente(id)
+                    }
+                }
+            },
+        )
     }
 }
 
