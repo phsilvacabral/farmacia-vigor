@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.ZoomIn
@@ -54,6 +55,8 @@ import com.farmaciavigor.app.Navegador
 import com.farmaciavigor.app.dados.Injecao
 import com.farmaciavigor.app.ui.comum.BotaoGrande
 import com.farmaciavigor.app.ui.comum.BotaoGrandeContorno
+import com.farmaciavigor.app.ui.comum.BotaoGrandePerigo
+import com.farmaciavigor.app.ui.comum.DialogoConfirmarExclusao
 import com.farmaciavigor.app.ui.comum.BotaoIcone
 import com.farmaciavigor.app.ui.comum.Cabecalho
 import com.farmaciavigor.app.ui.comum.CampoGrande
@@ -71,6 +74,7 @@ fun TelaFormularioInjecao(nav: Navegador, injecaoId: Long?) {
     val escopo = rememberCoroutineScope()
 
     var original by remember { mutableStateOf<Injecao?>(null) }
+    var confirmarExclusao by remember { mutableStateOf(false) }
     var pronto by remember { mutableStateOf(injecaoId == null) }
     LaunchedEffect(injecaoId) {
         if (injecaoId != null) {
@@ -109,10 +113,39 @@ fun TelaFormularioInjecao(nav: Navegador, injecaoId: Long?) {
                             nav.voltar()
                         }
                     }
+                    if (original != null) {
+                        Spacer(Modifier.height(40.dp))
+                        BotaoGrandePerigo(
+                            "Excluir injeção",
+                            { confirmarExclusao = true },
+                            Modifier.fillMaxWidth(),
+                            icone = Icons.Filled.Delete,
+                        )
+                    }
                     Spacer(Modifier.height(48.dp))
                 }
             }
         }
+    }
+
+    if (confirmarExclusao) {
+        val nome = original?.nomeComercial ?: "esta injeção"
+        DialogoConfirmarExclusao(
+            titulo = "Excluir injeção",
+            texto = "Excluir $nome? Ela sai da lista de injeções e não aparece mais para novas " +
+                "aplicações. Tratamentos já abertos e o histórico dos clientes continuam.",
+            textoConfirmar = "Excluir injeção",
+            aoFechar = { confirmarExclusao = false },
+            aoConfirmar = {
+                escopo.launch {
+                    val id = injecaoId ?: return@launch
+                    app.repositorio.excluirInjecao(id)
+                    confirmarExclusao = false
+                    Toast.makeText(contexto, "Injeção excluída.", Toast.LENGTH_SHORT).show()
+                    nav.voltar()
+                }
+            },
+        )
     }
 }
 

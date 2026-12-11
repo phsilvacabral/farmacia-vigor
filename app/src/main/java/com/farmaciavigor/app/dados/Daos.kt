@@ -8,16 +8,22 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FuncionarioDao {
-    @Query("SELECT * FROM funcionarios ORDER BY nome COLLATE NOCASE")
+    @Query("SELECT * FROM funcionarios WHERE excluidoEm IS NULL ORDER BY nome COLLATE NOCASE")
     fun todos(): Flow<List<Funcionario>>
 
     @Insert
     suspend fun inserir(funcionario: Funcionario): Long
+
+    @Update
+    suspend fun atualizar(funcionario: Funcionario)
+
+    @Query("UPDATE funcionarios SET excluidoEm = :quando WHERE id = :id")
+    suspend fun excluir(id: Long, quando: Long)
 }
 
 @Dao
 interface ClienteDao {
-    @Query("SELECT * FROM clientes ORDER BY nomeCompleto COLLATE NOCASE")
+    @Query("SELECT * FROM clientes WHERE excluidoEm IS NULL ORDER BY nomeCompleto COLLATE NOCASE")
     fun todos(): Flow<List<Cliente>>
 
     @Query("SELECT * FROM clientes WHERE id = :id")
@@ -31,11 +37,14 @@ interface ClienteDao {
 
     @Update
     suspend fun atualizar(cliente: Cliente)
+
+    @Query("UPDATE clientes SET excluidoEm = :quando WHERE id = :id")
+    suspend fun excluir(id: Long, quando: Long)
 }
 
 @Dao
 interface InjecaoDao {
-    @Query("SELECT * FROM injecoes ORDER BY nomeComercial COLLATE NOCASE")
+    @Query("SELECT * FROM injecoes WHERE excluidoEm IS NULL ORDER BY nomeComercial COLLATE NOCASE")
     fun todas(): Flow<List<Injecao>>
 
     @Query("SELECT * FROM injecoes WHERE id = :id")
@@ -46,6 +55,9 @@ interface InjecaoDao {
 
     @Update
     suspend fun atualizar(injecao: Injecao)
+
+    @Query("UPDATE injecoes SET excluidoEm = :quando WHERE id = :id")
+    suspend fun excluir(id: Long, quando: Long)
 }
 
 @Dao
@@ -53,13 +65,13 @@ interface TratamentoDao {
     @Query(
         """
         SELECT t.*, c.nomeCompleto AS clienteNome, i.nomeComercial AS injecaoNome,
-            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id) AS aplicadas,
-            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.pago = 0) AS naoPagas,
-            (SELECT MAX(a.dataHora) FROM aplicacoes a WHERE a.tratamentoId = t.id) AS ultimaAplicacao
+            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL) AS aplicadas,
+            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL AND a.pago = 0) AS naoPagas,
+            (SELECT MAX(a.dataHora) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL) AS ultimaAplicacao
         FROM tratamentos t
         JOIN clientes c ON c.id = t.clienteId
         JOIN injecoes i ON i.id = t.injecaoId
-        WHERE t.encerrado = 0
+        WHERE t.encerrado = 0 AND c.excluidoEm IS NULL
         ORDER BY c.nomeCompleto COLLATE NOCASE
         """
     )
@@ -68,9 +80,9 @@ interface TratamentoDao {
     @Query(
         """
         SELECT t.*, c.nomeCompleto AS clienteNome, i.nomeComercial AS injecaoNome,
-            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id) AS aplicadas,
-            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.pago = 0) AS naoPagas,
-            (SELECT MAX(a.dataHora) FROM aplicacoes a WHERE a.tratamentoId = t.id) AS ultimaAplicacao
+            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL) AS aplicadas,
+            (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL AND a.pago = 0) AS naoPagas,
+            (SELECT MAX(a.dataHora) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL) AS ultimaAplicacao
         FROM tratamentos t
         JOIN clientes c ON c.id = t.clienteId
         JOIN injecoes i ON i.id = t.injecaoId
@@ -103,13 +115,13 @@ interface AplicacaoDao {
         JOIN tratamentos t ON t.id = a.tratamentoId
         JOIN injecoes i ON i.id = t.injecaoId
         JOIN funcionarios f ON f.id = a.funcionarioId
-        WHERE t.clienteId = :clienteId
+        WHERE t.clienteId = :clienteId AND a.excluidoEm IS NULL
         ORDER BY a.dataHora DESC
         """
     )
     fun historicoDoCliente(clienteId: Long): Flow<List<AplicacaoHistorico>>
 
-    @Query("SELECT COUNT(*) FROM aplicacoes WHERE tratamentoId = :tratamentoId")
+    @Query("SELECT COUNT(*) FROM aplicacoes WHERE tratamentoId = :tratamentoId AND excluidoEm IS NULL")
     suspend fun contarDoTratamento(tratamentoId: Long): Int
 
     @Query("UPDATE aplicacoes SET pago = :pago WHERE id = :id")
@@ -117,4 +129,10 @@ interface AplicacaoDao {
 
     @Insert
     suspend fun inserir(aplicacao: Aplicacao): Long
+
+    @Query("SELECT * FROM aplicacoes WHERE id = :id")
+    suspend fun porId(id: Long): Aplicacao?
+
+    @Query("UPDATE aplicacoes SET excluidoEm = :quando WHERE id = :id")
+    suspend fun excluir(id: Long, quando: Long)
 }

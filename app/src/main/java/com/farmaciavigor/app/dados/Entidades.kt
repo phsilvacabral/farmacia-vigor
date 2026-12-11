@@ -9,6 +9,8 @@ data class Funcionario(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val nome: String,
     val sexo: String,
+    /** Quando foi excluído (desativado). null = ativo. Nada é apagado do banco de verdade. */
+    val excluidoEm: Long? = null,
 )
 
 @Entity(tableName = "clientes")
@@ -20,6 +22,8 @@ data class Cliente(
     val dataNascimento: Long,
     val sexo: String,
     val telefone: String? = null,
+    /** Quando foi excluído (desativado). null = ativo. Nada é apagado do banco de verdade. */
+    val excluidoEm: Long? = null,
 )
 
 @Entity(tableName = "injecoes")
@@ -32,6 +36,8 @@ data class Injecao(
     val fotoArquivo: String? = null,
     /** Quantas aplicações compõem um tratamento com esta injeção. */
     val qtdAplicacoes: Int,
+    /** Quando foi excluído (desativado). null = ativo. Nada é apagado do banco de verdade. */
+    val excluidoEm: Long? = null,
 )
 
 /**
@@ -57,6 +63,8 @@ data class Aplicacao(
     val funcionarioId: Long,
     val dataHora: Long,
     val pago: Boolean,
+    /** Quando foi excluído (desativado). null = ativo. Nada é apagado do banco de verdade. */
+    val excluidoEm: Long? = null,
 )
 
 /** Tratamento com os dados agregados exibidos nas listas. */

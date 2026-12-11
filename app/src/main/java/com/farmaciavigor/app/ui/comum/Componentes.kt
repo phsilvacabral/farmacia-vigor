@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -119,6 +120,30 @@ fun BotaoGrandeContorno(
         enabled = habilitado,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 16.dp),
+        modifier = modifier.heightIn(min = 62.dp),
+    ) {
+        if (icone != null) {
+            Icon(icone, contentDescription = null, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(texto, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+    }
+}
+
+/** Botão de contorno vermelho para ações que apagam dados (excluir). */
+@Composable
+fun BotaoGrandePerigo(
+    texto: String,
+    aoClicar: () -> Unit,
+    modifier: Modifier = Modifier,
+    icone: ImageVector? = null,
+) {
+    OutlinedButton(
+        onClick = aoClicar,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(2.dp, MaterialTheme.colorScheme.error),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         contentPadding = PaddingValues(horizontal = 26.dp, vertical = 16.dp),
         modifier = modifier.heightIn(min = 62.dp),
     ) {
@@ -563,6 +588,41 @@ fun DialogoGrande(
                 conteudo()
             }
         }
+    }
+}
+
+/**
+ * Confirmação de exclusão: explica o que será apagado e só apaga ao tocar no
+ * botão vermelho. Cancelar fica do lado "seguro" (secundário do [ParDeBotoes]).
+ */
+@Composable
+fun DialogoConfirmarExclusao(
+    titulo: String,
+    texto: String,
+    textoConfirmar: String,
+    aoFechar: () -> Unit,
+    aoConfirmar: () -> Unit,
+) {
+    DialogoGrande(titulo, aoFechar) {
+        Text(texto, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(24.dp))
+        ParDeBotoes(
+            primario = { m ->
+                Button(
+                    onClick = aoConfirmar,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 26.dp, vertical = 16.dp),
+                    modifier = m.heightIn(min = 62.dp),
+                ) {
+                    Text(textoConfirmar, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                }
+            },
+            secundario = { m -> BotaoGrandeContorno("Cancelar", aoFechar, m) },
+        )
     }
 }
 

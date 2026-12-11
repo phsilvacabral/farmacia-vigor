@@ -98,4 +98,71 @@ class Repositorio(private val banco: BancoDeDados) {
             banco.tratamentoDao().atualizar(it.copy(encerrado = true))
         }
     }
+
+    /*
+     * Exclusões são "suaves": nada sai do banco de verdade. O registro ganha
+     * `excluidoEm` (data/hora) e as consultas passam a ignorá-lo, mas ele
+     * continua lá — e nada além dele é apagado junto.
+     */
+
+    /** O que aconteceu com o tratamento depois de excluir uma aplicação. */
+    enum class ResultadoExclusao { MANTIDO, REABERTO, AGUARDANDO_PRIMEIRA }
+
+    /**
+     * Exclui (desativa) uma aplicação registrada por engano e recalcula o
+     * tratamento: se ele tinha sido concluído (encerrado sozinho ao atingir o
+     * total de doses) e agora ficou abaixo do total, volta a ficar em andamento —
+     * a menos que o cliente já tenha aberto outro tratamento ativo da mesma
+     * injeção, porque só pode existir um ativo por par cliente+injeção. Sem
+     * aplicações, o tratamento continua aberto, "aguardando a 1ª aplicação".
+     */
+    suspend fun excluirAplicacao(aplicacaoId: Long): ResultadoExclusao = banco.withTransaction {
+        val aplicacao = banco.aplicacaoDao().porId(aplicacaoId)
+        if (aplicacao == null || aplicacao.excluidoEm != null) {
+            return@withTransaction ResultadoExclusao.MANTIDO
+        }
+        val tratamento = banco.tratamentoDao().porId(aplicacao.tratamentoId)
+        val antes = banco.aplicacaoDao().contarDoTratamento(aplicacao.tratamentoId)
+        banco.aplicacaoDao().excluir(aplicacaoId, System.currentTimeMillis())
+        if (tratamento == null) return@withTransaction ResultadoExclusao.MANTIDO
+        val depois = antes - 1
+        var aberto = !tratamento.encerrado
+        val estavaConcluido = tratamento.encerrado && antes >= tratamento.totalDoses
+        if (estavaConcluido && depois < tratamento.totalDoses &&
+            banco.tratamentoDao().ativoDoPar(tratamento.clienteId, tratamento.injecaoId) == null
+        ) {
+            banco.tratamentoDao().atualizar(tratamento.copy(encerrado = false))
+            aberto = true
+        }
+        when {
+            aberto && depois == 0 -> ResultadoExclusao.AGUARDANDO_PRIMEIRA
+            aberto && tratamento.encerrado -> ResultadoExclusao.REABERTO
+            else -> ResultadoExclusao.MANTIDO
+        }
+    }
+
+    /**
+     * Exclui (desativa) o cliente: some da lista de clientes e os tratamentos
+     * dele saem da lista "em tratamento". Tratamentos e aplicações ficam no banco.
+     */
+    suspend fun excluirCliente(clienteId: Long) {
+        banco.clienteDao().excluir(clienteId, System.currentTimeMillis())
+    }
+
+    /**
+     * Exclui (desativa) a injeção: some da lista de injeções e não pode mais ser
+     * escolhida numa nova aplicação. Tratamentos já abertos, o histórico dos
+     * clientes e a foto continuam.
+     */
+    suspend fun excluirInjecao(injecaoId: Long) {
+        banco.injecaoDao().excluir(injecaoId, System.currentTimeMillis())
+    }
+
+    /**
+     * Exclui (desativa) o funcionário: some da tela "Quem está atendendo?". As
+     * aplicações que ele registrou continuam no histórico, com o nome dele.
+     */
+    suspend fun excluirFuncionario(funcionarioId: Long) {
+        banco.funcionarioDao().excluir(funcionarioId, System.currentTimeMillis())
+    }
 }
