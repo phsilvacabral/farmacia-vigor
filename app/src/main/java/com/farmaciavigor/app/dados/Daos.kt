@@ -136,3 +136,86 @@ interface AplicacaoDao {
     @Query("UPDATE aplicacoes SET excluidoEm = :quando WHERE id = :id")
     suspend fun excluir(id: Long, quando: Long)
 }
+
+/**
+ * Números da aba Análises. Tudo que foi desativado (excluidoEm preenchido) fica de fora:
+ * aplicações excluídas, clientes excluídos (e as aplicações deles) e, nos rankings,
+ * funcionários e injeções excluídos.
+ */
+@Dao
+interface AnaliseDao {
+    @Query("SELECT sexo AS rotulo, COUNT(*) AS total FROM clientes WHERE excluidoEm IS NULL GROUP BY sexo ORDER BY total DESC")
+    fun clientesPorSexo(): Flow<List<Contagem>>
+
+    @Query("SELECT dataNascimento FROM clientes WHERE excluidoEm IS NULL")
+    fun nascimentosDosClientes(): Flow<List<Long>>
+
+    /** Data/hora de cada aplicação válida — o total do período e o gráfico mensal saem daqui. */
+    @Query(
+        """
+        SELECT a.dataHora FROM aplicacoes a
+        JOIN tratamentos t ON t.id = a.tratamentoId
+        JOIN clientes c ON c.id = t.clienteId
+        WHERE a.excluidoEm IS NULL AND c.excluidoEm IS NULL
+        """
+    )
+    fun datasDasAplicacoes(): Flow<List<Long>>
+
+    @Query(
+        """
+        SELECT f.nome AS rotulo, COUNT(*) AS total FROM aplicacoes a
+        JOIN tratamentos t ON t.id = a.tratamentoId
+        JOIN clientes c ON c.id = t.clienteId
+        JOIN funcionarios f ON f.id = a.funcionarioId
+        WHERE a.excluidoEm IS NULL AND c.excluidoEm IS NULL AND f.excluidoEm IS NULL
+            AND a.dataHora >= :desde
+        GROUP BY f.id
+        ORDER BY total DESC, f.nome COLLATE NOCASE
+        """
+    )
+    fun aplicacoesPorFuncionario(desde: Long): Flow<List<Contagem>>
+
+    @Query(
+        """
+        SELECT i.nomeComercial AS rotulo, COUNT(*) AS total FROM aplicacoes a
+        JOIN tratamentos t ON t.id = a.tratamentoId
+        JOIN clientes c ON c.id = t.clienteId
+        JOIN injecoes i ON i.id = t.injecaoId
+        WHERE a.excluidoEm IS NULL AND c.excluidoEm IS NULL AND i.excluidoEm IS NULL
+            AND a.dataHora >= :desde
+        GROUP BY i.id
+        ORDER BY total DESC, i.nomeComercial COLLATE NOCASE
+        """
+    )
+    fun aplicacoesPorInjecao(desde: Long): Flow<List<Contagem>>
+
+    /** Tratamentos que chegaram a todas as doses (encerrados à mão ficam de fora). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM tratamentos t
+        JOIN clientes c ON c.id = t.clienteId
+        WHERE c.excluidoEm IS NULL AND t.encerrado = 1
+            AND (SELECT COUNT(*) FROM aplicacoes a WHERE a.tratamentoId = t.id AND a.excluidoEm IS NULL) >= t.totalDoses
+        """
+    )
+    fun tratamentosConcluidos(): Flow<Int>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM tratamentos t
+        JOIN clientes c ON c.id = t.clienteId
+        WHERE c.excluidoEm IS NULL AND t.encerrado = 0
+        """
+    )
+    fun tratamentosEmAndamento(): Flow<Int>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM aplicacoes a
+        JOIN tratamentos t ON t.id = a.tratamentoId
+        JOIN clientes c ON c.id = t.clienteId
+        WHERE a.excluidoEm IS NULL AND c.excluidoEm IS NULL AND a.pago = 0
+        """
+    )
+    fun aplicacoesNaoPagas(): Flow<Int>
+}

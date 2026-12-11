@@ -24,6 +24,7 @@ abstract class BancoDeDados : RoomDatabase() {
     abstract fun injecaoDao(): InjecaoDao
     abstract fun tratamentoDao(): TratamentoDao
     abstract fun aplicacaoDao(): AplicacaoDao
+    abstract fun analiseDao(): AnaliseDao
 
     companion object {
         fun criar(contexto: Context): BancoDeDados =

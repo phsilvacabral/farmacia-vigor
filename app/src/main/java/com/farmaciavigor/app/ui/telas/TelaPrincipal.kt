@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -104,6 +105,7 @@ enum class Secao(val titulo: String, val icone: ImageVector) {
     TRATAMENTOS("Em tratamento", Icons.Filled.Vaccines),
     CLIENTES("Clientes", Icons.Filled.Groups),
     INJECOES("Injeções", Icons.Filled.Medication),
+    ANALISES("Análises", Icons.Filled.Insights),
     AJUSTES("Ajustes", Icons.Filled.Settings),
 }
 
@@ -165,10 +167,11 @@ private fun ConteudoPrincipal(
                 Secao.TRATAMENTOS -> AbaTratamentos(nav, aoAbrirMenu)
                 Secao.CLIENTES -> AbaClientes(nav, aoAbrirMenu)
                 Secao.INJECOES -> AbaInjecoes(nav, aoAbrirMenu)
+                Secao.ANALISES -> AbaAnalises(nav, aoAbrirMenu)
                 Secao.AJUSTES -> AbaAjustes(nav, aoAbrirMenu)
             }
         }
-        if (secao != Secao.AJUSTES) {
+        if (secao != Secao.AJUSTES && secao != Secao.ANALISES) {
             ExtendedFloatingActionButton(
                 onClick = { nav.ir(Tela.NovaAplicacao(null)) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -201,11 +204,16 @@ private fun BarraLateral(
             Spacer(Modifier.height(8.dp))
             Text("Farmácia Vigor", style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
             Spacer(Modifier.height(22.dp))
-            Secao.entries.forEach { secao ->
-                ItemBarraLateral(secao, secao == secaoAtiva) { aoTrocar(secao) }
-                Spacer(Modifier.height(8.dp))
+            // As abas ocupam o meio e rolam se o zoom alto não deixar caber todas.
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            ) {
+                Secao.entries.forEach { secao ->
+                    ItemBarraLateral(secao, secao == secaoAtiva) { aoTrocar(secao) }
+                    Spacer(Modifier.height(8.dp))
+                }
             }
-            Spacer(Modifier.weight(1f))
             Sessao.funcionario?.let { funcionario ->
                 Avatar(funcionario.nome, tamanho = 52)
                 Spacer(Modifier.height(8.dp))

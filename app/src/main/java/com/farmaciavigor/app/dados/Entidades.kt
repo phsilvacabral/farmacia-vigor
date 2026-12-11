@@ -89,3 +89,9 @@ data class AplicacaoHistorico(
     val funcionarioNome: String,
     val pagamentoAntecipado: Boolean,
 )
+
+/** Linha de ranking/agrupamento da aba Análises: um rótulo e quantas vezes aparece. */
+data class Contagem(
+    val rotulo: String,
+    val total: Int,
+)
